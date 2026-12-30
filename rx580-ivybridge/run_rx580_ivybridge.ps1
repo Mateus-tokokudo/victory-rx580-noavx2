@@ -12,7 +12,7 @@
 # launcher testado da RX 580.
 param(
     [Parameter(Mandatory)][string]$GameDir,
-    [string]$Exe = "$PSScriptRoot\..\target\release\victory.exe",
+    [string]$Exe = '',
     [string]$Profile = "$PSScriptRoot\profiles\rx580-2048sp-ivybridge.json",
     [string]$Output = '',          # sobrescreve o OUTPUT do perfil
     [switch]$Sound,
@@ -23,6 +23,17 @@ param(
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
+
+if (-not $Exe) {
+    # Layout do artefato: victory.exe na raiz do pacote (pai de rx580-ivybridge\);
+    # no checkout do fonte ele fica em target\release.
+    $Exe = @(
+        (Join-Path $PSScriptRoot '..\victory.exe'),
+        (Join-Path $PSScriptRoot '..\target\release\victory.exe'),
+        (Join-Path $PSScriptRoot 'victory.exe')
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $Exe) { $Exe = Join-Path $PSScriptRoot '..\victory.exe' }
+}
 
 if (-not (Test-Path $Profile)) { throw "perfil não encontrado: $Profile" }
 $p = Get-Content $Profile -Raw | ConvertFrom-Json
