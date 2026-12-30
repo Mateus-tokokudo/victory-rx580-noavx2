@@ -59,6 +59,7 @@ if (-not (Test-Path $titleExe)) {
 # 2. Localiza victory.exe (funciona tanto na pasta do .zip quanto no repositorio compilado)
 if (-not $Exe) {
     $exeCandidates = @(
+        (Join-Path $PSScriptRoot '..\victory.exe'),
         (Join-Path $PSScriptRoot 'simo\victory.exe'),
         (Join-Path $PSScriptRoot '..\simo\victory.exe'),
         (Join-Path $PSScriptRoot '..\target\release\victory.exe'),

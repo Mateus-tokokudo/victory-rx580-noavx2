@@ -8,7 +8,7 @@
 # D3D12Core.dll (Agility SDK) has to be in a D3D12 folder next to victory.exe.
 param(
     [Parameter(Mandatory)][string]$GameDir,
-    [string]$Exe = "$PSScriptRoot\..\target\release\victory.exe",
+    [string]$Exe = '',
     [string]$Output = '1920x1080',
     [string]$FidelityFxDir = '',
     [switch]$Sound,          # audio decoding is off by default
@@ -33,6 +33,16 @@ param(
     # Extra VICTORY_* settings (without the prefix), applied last.
     [hashtable]$ExtraSettings = @{}
 )
+if (-not $Exe) {
+    # Artifact layout has victory.exe at the package root (parent of rx580\);
+    # a source checkout has it under target\release.
+    $Exe = @(
+        (Join-Path $PSScriptRoot '..\victory.exe'),
+        (Join-Path $PSScriptRoot '..\target\release\victory.exe'),
+        (Join-Path $PSScriptRoot 'victory.exe')
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $Exe) { $Exe = Join-Path $PSScriptRoot '..\victory.exe' }
+}
 $game = Join-Path $GameDir 'game_scarlett_master.exe'
 if (-not (Test-Path $game)) { throw "no game_scarlett_master.exe in $GameDir" }
 if (-not (Test-Path $Exe)) { throw "no $Exe, build it first: cargo build --release" }
