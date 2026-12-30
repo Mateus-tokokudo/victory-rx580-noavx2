@@ -1,11 +1,12 @@
 {
-  "description": "RX 580 chinesa 2048SP 8 GB + Xeon Ivy Bridge v2 sem AVX2. Base: settings testados do rx580/run_rx580.ps1 (1080p, i5-9600K) rebaixados para 720p de saída, com os cortes agressivos do overlay PascalVODKA traduzidos onde há equivalente. Requer build com tradução AVX2->AVX1 (victory-rx580-noavx2); este perfil sozinho não faz o jogo abrir sem AVX2.",
+  "description": "RX 580 chinesa 2048SP 8 GB + Xeon Ivy Bridge v2 sem AVX2. Base: settings testados do rx580/run_rx580.ps1 (1080p, i5-9600K) rebaixados para 540p de saída com frame generation 2x, com os cortes agressivos do overlay PascalVODKA traduzidos onde há equivalente. Requer build com tradução AVX2->AVX1 (victory-rx580-noavx2); este perfil sozinho não faz o jogo abrir sem AVX2.",
   "launcher": {
     "cpu_profile": true,
-    "output": "1280x720",
+    "output": "960x540",
     "skip_cpu_check": true,
     "sound": false,
-    "sun_shadow": false
+    "sun_shadow": false,
+    "fg": 2
   },
   "live_lines": [
     "@tables_fast=1",
@@ -17,18 +18,19 @@
     "@lut_sampler_fix=1",
     "@floor_gloss_fix=1",
     "@ambient_safe=1",
-    "@ui_plane_fallback=1"
+    "@ui_plane_fallback=1",
+    "@fg=2",
+    "@fg_min_fps=0"
   ],
   "name": "rx580-2048sp-ivybridge",
   "notes": [
-    "OUTPUT 1280x720 (não 1920x1080): a 2048SP é ~11% mais fraca que a RX 580 cheia testada e o Xeon traduzido é o gargalo; 720p de saída renderiza ~853x480 interno (escala 2/3 do upscaler do título).",
-    "Sem RENDER_SCALE: o mínimo do Victory é 0.5 e há relato de interiores escuros com RENDER_SCALE<1 (docs/IGPU.md). O FSR 0.33 do PascalVODKA (~640x352) não tem equivalente seguro aqui; se quiser experimentar, adicione RENDER_SCALE=0.5 e compare no mesmo ponto do mapa.",
-    "skip_groups = conjunto testado do run_rx580.ps1 + grupos caros em GPU fraca citados em docs/IGPU.md (ao, fog, fogvol, cloudbake, farshadow, rt, cableshadow). NÃO inclui 'shadow' (quartos pretos, sem ganho) nem 'water' (opcional: ~24 ms/frame numa Vega 6 segundo o doc, mas mexe no visual da água; adicione se precisar de fps).",
-    "live_lines = linhas BOOST que o launcher fechado liga e o script não (docs/IGPU.md). Atenção: o mod menu reescreve o skip.txt a partir do modmenu.json salvo; depois da primeira abertura, ajuste os grupos no menu (página PASSES) ou apague o modmenu.json para re-semear.",
-    "cpu_profile=true: VICTORY_CPU_PROFILE=1 escala os pools de threads pelo nº de threads lógicas (Xeon 10C/20T ganha pools maiores que os valores fixos de 6 núcleos do run_rx580.ps1).",
+    "OUTPUT 960x540 + RENDER_SCALE=0.5 (reduzido em 30/12/2026 depois do teste real): a 2048SP é ~11% mais fraca que a RX 580 cheia testada e o Xeon traduzido é o gargalo. RENDER_SCALE<1 pode escurecer interiores (docs/IGPU.md); se ficar escuro demais, volte para 1280x720 sem RENDER_SCALE.",
+    "skip_groups = conjunto testado do run_rx580.ps1 + grupos caros em GPU fraca (ao, fog, fogvol, cloudbake, farshadow, rt, cableshadow) + water (adicionado em 30/12/2026 para ganhar fps; mexe no visual da água). NÃO inclui 'shadow' (quartos pretos, sem ganho).",
+    "live_lines = linhas BOOST + @fg=2/@fg_min_fps=0 do frame generation. Atenção: o mod menu reescreve o skip.txt a partir do modmenu.json salvo; depois da primeira abertura, ajuste no menu (página PASSES) ou apague o modmenu.json e rode com -ForceSeedSkip.",
+    "cpu_profile=true: VICTORY_CPU_PROFILE=1 escala os pools de threads pelo nº de threads lógicas (Xeon ganha pools maiores que os valores fixos de 6 núcleos do run_rx580.ps1).",
     "skip_cpu_check=true SÓ vale junto do tradutor (victory-rx580-noavx2/unlarp-ivybridge). Sem tradutor, pular a checagem = crash por instrução AVX2 ilegal.",
-    "Frame generation: desligado no primeiro teste para medir fps nativo. Na base victory-rx580-noavx2 o FG roda na própria RX 580 (device=same) e o launcher dela liga 2x por padrão; o mvfg do PascalVODKA não foi transplantado. Ligue o FG só depois de medir o fps nativo.",
-    "RAM: 32 GB é requisito prático (jogo 20-23 GB, commit ~32 GB). Confira com tools/preflight.py."
+    "Frame generation 2x LIGADO (launcher.fg=2): o wrapper passa -Fg 2 e o run_rx580.ps1 define VICTORY_IGPU_FG_DEVICE=same, gerando quadros na própria RX 580. Fps nativo medido em 30/12/2026: 5-6 fps sem FG (Xeon E5-2650 v2 + RX 580 2048SP + 20 GB RAM, texturas corretas, rosto da Lúcia bugado).",
+    "RAM: 32 GB é requisito prático (jogo 20-23 GB, commit ~32 GB); com 20 GB, pagefile grande em SSD ajuda. Confira com tools/preflight.py."
   ],
   "skip_groups": [
     "bvhskin",
@@ -43,14 +45,16 @@
     "cloudbake",
     "farshadow",
     "rt",
-    "cableshadow"
+    "cableshadow",
+    "water"
   ],
   "victory_env": {
     "AMBIENT": "1",
     "AMBIENT_FLOOR": "0.15",
-    "OUTPUT": "1280x720",
+    "OUTPUT": "960x540",
     "PANEL": "1",
     "SKIP_MOVIES": "1",
-    "UPSCALER": "6"
+    "UPSCALER": "6",
+    "RENDER_SCALE": "0.5"
   }
 }

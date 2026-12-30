@@ -82,6 +82,14 @@ class TestPreflightProfile(unittest.TestCase):
     def test_perfil_padrao_valido(self):
         profile = json.loads((ROOT / "profiles" / "rx580-2048sp-ivybridge.json").read_text())
         self.assertEqual(preflight.check_profile(profile), [])
+        # Perfil reduzido + FG 2x (teste real de 30/12/2026: 5-6 fps nativos)
+        self.assertEqual(profile["launcher"]["fg"], 2)
+        self.assertEqual(profile["launcher"]["output"], "960x540")
+        self.assertEqual(profile["victory_env"]["OUTPUT"], "960x540")
+        self.assertEqual(profile["victory_env"]["RENDER_SCALE"], "0.5")
+        self.assertIn("water", profile["skip_groups"])
+        self.assertIn("@fg=2", profile["live_lines"])
+        self.assertIn("@fg_min_fps=0", profile["live_lines"])
         for group in profile["skip_groups"]:
             self.assertTrue((ROOT.parent / "rx580" / "skip" / f"skip_{group}.txt").is_file(),
                             f"grupo de skip inexistente: {group}")

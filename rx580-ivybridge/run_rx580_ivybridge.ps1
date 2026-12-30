@@ -20,6 +20,7 @@ param(
     [switch]$NoMenu,
     [switch]$NoSkipCpuCheck,       # CPU com AVX2: não pular a checagem
     [switch]$ForceSeedSkip,        # re-semear o skip.txt mesmo se já existir
+    [int]$Fg = -1,                 # frame generation: -1 = valor do perfil (launcher.fg), 0 = desligado, 2 = 2x, 3 = 3x
     [switch]$DryRun
 )
 $ErrorActionPreference = 'Stop'
@@ -41,8 +42,15 @@ $p = Get-Content $Profile -Raw | ConvertFrom-Json
 
 $extra = @{}
 foreach ($prop in $p.victory_env.PSObject.Properties) {
-    if ($prop.Name -ne 'OUTPUT') { $extra[$prop.Name] = [string]$prop.Value }
+    # Normaliza: victory_env guarda chaves SEM prefixo; uma chave já
+    # prefixada (VICTORY_IGPU_FG) viraria VICTORY_VICTORY_IGPU_FG no
+    # ExtraSettings do run_rx580.ps1 e o runtime nunca a leria.
+    $key = $prop.Name -replace '^VICTORY_', ''
+    if ($key -ne 'OUTPUT') { $extra[$key] = [string]$prop.Value }
 }
+# Frame generation vem do perfil (launcher.fg); -Fg na linha de comando manda.
+# Sem isto o run_rx580.ps1 ficava no default Fg=0 e o FG nunca ligava.
+$fg = if ($Fg -ge 0) { $Fg } elseif ($null -ne $p.launcher.fg) { [int]$p.launcher.fg } else { 0 }
 $out = if ($Output) { $Output } elseif ($p.launcher.output) { $p.launcher.output } else { '1280x720' }
 
 # Semeia o skip.txt do perfil (grupos + linhas @live) se ainda não houver
@@ -80,4 +88,5 @@ $launcher = Join-Path $PSScriptRoot '..\rx580\run_rx580.ps1'
     -NoMenu:$NoMenu -DryRun:$DryRun `
     -CpuProfile:([bool]$p.launcher.cpu_profile) `
     -SkipCpuCheck:$skipCpu `
+    -Fg $fg `
     -ExtraSettings $extra

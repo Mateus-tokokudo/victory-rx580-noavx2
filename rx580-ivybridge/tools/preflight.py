@@ -24,7 +24,7 @@ import platform
 import sys
 from pathlib import Path
 
-VALID_OUTPUTS = {"1280x720", "1664x936", "1920x1080", "2560x1440", "3840x2160"}
+VALID_OUTPUTS = {"960x540", "1280x720", "1664x936", "1920x1080", "2560x1440", "3840x2160"}
 
 
 def total_ram_gb() -> float | None:
