@@ -96,5 +96,42 @@ class TestPreflightProfile(unittest.TestCase):
         self.assertEqual(len(problems), 3)
 
 
+class TestPreflightD3D12Core(unittest.TestCase):
+    def test_detecta_exe_no_layout_do_pacote(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "victory.exe").write_bytes(b"fake")
+            script_dir = root / "rx580-ivybridge" / "tools"
+            script_dir.mkdir(parents=True)
+            found = preflight.find_victory_exe(script_dir=script_dir, cwd=root / "vazio")
+            self.assertEqual(found, root / "victory.exe")
+
+    def test_dll_ausente_e_falha_com_mensagem_clara(self):
+        with tempfile.TemporaryDirectory() as td:
+            exe = Path(td) / "victory.exe"
+            exe.write_bytes(b"fake")
+            level, msg = preflight.check_d3d12core(exe)
+            self.assertEqual(level, "FALHA")
+            self.assertIn("D3D12Core.dll NÃO encontrada", msg)
+            self.assertIn("0x887E0003", msg)
+
+    def test_dll_presente_ok_e_override(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            exe = root / "victory.exe"
+            exe.write_bytes(b"fake")
+            dll = root / "D3D12" / "D3D12Core.dll"
+            dll.parent.mkdir()
+            dll.write_bytes(b"fake-dll")
+            self.assertEqual(preflight.check_d3d12core(exe)[0], "OK")
+            solta = root / "solta.dll"
+            solta.write_bytes(b"x")
+            self.assertEqual(preflight.check_d3d12core(None, explicit=solta)[0], "OK")
+
+    def test_sem_exe_avisa_sem_falhar(self):
+        level, msg = preflight.check_d3d12core(None)
+        self.assertEqual(level, "AVISO")
+        self.assertIn("--exe", msg)
+
 if __name__ == "__main__":
     unittest.main()

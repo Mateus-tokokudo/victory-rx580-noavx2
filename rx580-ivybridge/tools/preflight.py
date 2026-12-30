@@ -8,6 +8,12 @@ jogo quando informados. Não executa nenhum binário do jogo nem da camada.
 Uso:
     python preflight.py [--profile ../profiles/rx580-2048sp-ivybridge.json]
                         [--exe C:\\...\\victory.exe] [--game-dir D:\\...\\game]
+                        [--d3d12core C:\\...\\D3D12\\D3D12Core.dll]
+
+Sem --exe, procura o victory.exe no layout do pacote extraído (raiz, dois
+níveis acima deste script), no checkout do fonte (target/release) e na pasta
+atual/do jogo. Ao lado dele exige D3D12/D3D12Core.dll (Agility SDK): sem ela
+o host não cria device D3D12 e o runtime morre com 0x887E0003.
 """
 from __future__ import annotations
 
@@ -83,12 +89,46 @@ def check_profile(profile: dict) -> list[str]:
     return problems
 
 
+def find_victory_exe(explicit: Path | None = None, game_dir: Path | None = None,
+                     script_dir: Path | None = None, cwd: Path | None = None) -> Path | None:
+    """Localiza o victory.exe: argumento, layout do pacote, fonte ou cwd."""
+    if explicit is not None:
+        return explicit
+    script_dir = script_dir or Path(__file__).resolve().parent
+    package_root = script_dir.parent.parent  # rx580-ivybridge/tools -> raiz do pacote
+    candidates = [
+        package_root / "victory.exe",
+        package_root / "target" / "x86_64-pc-windows-msvc" / "release" / "victory.exe",
+        package_root / "target" / "release" / "victory.exe",
+    ]
+    if game_dir is not None:
+        candidates.append(game_dir / "victory.exe")
+    candidates.append((cwd or Path.cwd()) / "victory.exe")
+    return next((c for c in candidates if c.is_file()), None)
+
+
+def check_d3d12core(exe: Path | None, explicit: Path | None = None) -> tuple[str, str]:
+    """Confere D3D12/D3D12Core.dll ao lado do victory.exe. Retorna (nível, msg)."""
+    dll = explicit or (exe.parent / "D3D12" / "D3D12Core.dll" if exe else None)
+    if dll is None:
+        return ("AVISO", "D3D12Core.dll não verificada: victory.exe não localizado; "
+                          "passe --exe C:\\...\\victory.exe para conferir")
+    if dll.is_file():
+        return "OK", f"D3D12Core.dll (Agility SDK) encontrada em {dll}"
+    return ("FALHA", f"D3D12Core.dll NÃO encontrada em {dll}: ela não vem no pacote; "
+                      "coloque a DLL do Agility SDK nessa pasta D3D12 ao lado do "
+                      "victory.exe, senão o host não cria device D3D12 e o runtime "
+                      "crasha com 0x887E0003 (versão de SDK inválida)")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--profile", type=Path,
                     default=Path(__file__).resolve().parent.parent / "profiles" / "rx580-2048sp-ivybridge.json")
     ap.add_argument("--exe", type=Path, help="victory.exe (build noavx2/Ivy Bridge)")
     ap.add_argument("--game-dir", type=Path, help="pasta com game_scarlett_master.exe")
+    ap.add_argument("--d3d12core", type=Path,
+                    help="caminho da D3D12Core.dll (padrão: D3D12/ ao lado do victory.exe)")
     args = ap.parse_args(argv)
 
     failures = 0
@@ -136,14 +176,16 @@ def main(argv: list[str] | None = None) -> int:
     else:
         report("AVISO", "AVX2 não verificado nesta plataforma; confirme o modelo do Xeon")
 
-    if args.exe:
-        if args.exe.is_file():
-            report("OK", f"executável encontrado: {args.exe}")
-            agility = args.exe.parent / "D3D12" / "D3D12Core.dll"
-            report("OK" if agility.is_file() else "AVISO",
-                   f"D3D12Core.dll (Agility SDK) {'encontrada' if agility.is_file() else 'NÃO encontrada'} em {agility}")
-        else:
-            report("FALHA", f"executável não encontrado: {args.exe}")
+    exe = find_victory_exe(args.exe, game_dir=args.game_dir)
+    if exe is not None and exe.is_file():
+        report("OK", f"executável encontrado: {exe}")
+    elif args.exe:
+        report("FALHA", f"executável não encontrado: {args.exe}")
+        exe = None
+    else:
+        report("AVISO", "victory.exe não localizado automaticamente; "
+                         "passe --exe C:\\...\\victory.exe para conferir o pacote")
+    report(*check_d3d12core(exe, explicit=args.d3d12core))
     if args.game_dir:
         game = args.game_dir / "game_scarlett_master.exe"
         report("OK" if game.is_file() else "FALHA", f"jogo {'encontrado' if game.is_file() else 'NÃO encontrado'}: {game}")
