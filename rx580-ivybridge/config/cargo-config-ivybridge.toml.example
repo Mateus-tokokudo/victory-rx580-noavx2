@@ -1,0 +1,9 @@
+# Exemplo OPCIONAL: compilar o runtime victory.exe para Ivy Bridge (AVX1).
+# Copie para .cargo/config.toml na raiz do repo SOMENTE num checkout dedicado
+# ao Xeon sem AVX2 — isto afeta todos os builds desse checkout.
+#
+# Isto compila só o RUNTIME sem AVX2. O código do título continua AVX2 e
+# precisa do tradutor (victory-rx580-noavx2 / unlarp-ivybridge) em tempo de
+# execução; sem ele, o jogo crasha com instrução ilegal mesmo com este build.
+[build]
+rustflags = ["-C", "target-cpu=ivybridge"]

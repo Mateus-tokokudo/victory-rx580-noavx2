@@ -1,0 +1,144 @@
+# Build do victory.exe (Rust) para CPUs Ivy Bridge sem AVX2 + mod menu
+# (Old Wolf, .NET 8), empacotado num .zip pronto para testar.
+#
+# O runtime e compilado com -C target-cpu=ivybridge (tambem fixado em
+# .cargo/config.toml para o alvo Windows), entao o victory.exe em si nao
+# emite AVX2/BMI2/FMA. O codigo AVX2 do titulo continua precisando do
+# tradutor ivy_bridge em tempo de execucao.
+#
+# NAO incluido no artefato: D3D12Core.dll (Agility SDK) — coloque a DLL na
+# pasta D3D12\ ao lado do victory.exe, como nas releases manuais.
+name: Build Windows (no AVX2 / Ivy Bridge)
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - merge-pascal-rx580-ivybridge
+    paths:
+      - "apps/**"
+      - "crates/**"
+      - "xtask/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".cargo/**"
+      - "rx580/**"
+      - "rx580-ivybridge/**"
+      - ".github/workflows/build-windows-noavx2.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-windows-noavx2-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Belt and suspenders junto com .cargo/config.toml. RUSTFLAGS do ambiente
+  # tem precedencia sobre o config; o valor e o mesmo.
+  RUSTFLAGS: "-C target-cpu=ivybridge"
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # O rust-toolchain.toml do repo fixa canal/alvo/componentes; o rustup
+      # do runner instala o que falta na primeira chamada do cargo.
+      - name: Mostrar toolchain
+        shell: pwsh
+        run: |
+          rustup show
+          cargo --version
+          rustc --version
+
+      - name: Cache do Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-ivybridge-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-ivybridge-
+
+      - name: Build victory.exe (release, ivybridge)
+        shell: pwsh
+        run: cargo build --release -p victory --target x86_64-pc-windows-msvc
+
+      - name: Setup .NET 8 (mod menu / Old Wolf)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      # Framework-dependent: quem roda precisa do .NET 8 Desktop Runtime,
+      # igual ao build manual documentado no run_rx580.ps1. Se o mod menu
+      # quebrar, o artefato ainda sai com o runtime (continue-on-error) e o
+      # passo de empacotar avisa o que faltou.
+      - name: Build mod menu (.NET 8)
+        id: modmenu
+        continue-on-error: true
+        shell: pwsh
+        run: >-
+          dotnet publish rx580/modmenu/modmenu.csproj -c Release
+          -r win-x64 --self-contained false
+          -o rx580/modmenu/bin/Release/net8.0-windows
+
+      - name: Testes Python do perfil rx580-ivybridge
+        continue-on-error: true
+        shell: pwsh
+        run: python -m unittest discover -s rx580-ivybridge/tests -v
+
+      - name: Empacotar artefato
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkg = 'dist/victory-rx580-noavx2'
+          New-Item -ItemType Directory -Force $pkg | Out-Null
+
+          $exe = 'target/x86_64-pc-windows-msvc/release/victory.exe'
+          if (-not (Test-Path $exe)) { throw "victory.exe nao encontrado em $exe" }
+          Copy-Item $exe $pkg
+
+          # Scripts/skip do launcher + perfil agressivo RX 580 + Ivy Bridge
+          Copy-Item -Recurse rx580 "$pkg/rx580"
+          Copy-Item -Recurse rx580-ivybridge "$pkg/rx580-ivybridge"
+          # Remove fontes do mod menu do pacote (so o binario interessa);
+          # mantem bin/Release com modmenu.exe se o build .NET passou.
+          Remove-Item "$pkg/rx580/modmenu/*.cs", "$pkg/rx580/modmenu/*.csproj" -ErrorAction SilentlyContinue
+          if (-not (Test-Path "$pkg/rx580/modmenu/bin/Release/net8.0-windows/modmenu.exe")) {
+            Write-Warning 'modmenu.exe ausente no pacote (build .NET falhou ou foi pulado).'
+          }
+
+          foreach ($f in 'bindings.ini', 'victory.example.toml', 'README.md', 'LICENSE') {
+            if (Test-Path $f) { Copy-Item $f $pkg }
+          }
+          if (Test-Path shaders) { Copy-Item -Recurse shaders "$pkg/shaders" }
+
+          @"
+          victory-rx580-noavx2 — build automatico (GitHub Actions)
+          Commit: $env:GITHUB_SHA
+          Runtime compilado com target-cpu=ivybridge (sem AVX2).
+
+          Falta colocar manualmente: D3D12\D3D12Core.dll (Agility SDK) ao
+          lado do victory.exe. Requer .NET 8 Desktop Runtime para o mod menu
+          e 32 GB de RAM para rodar o titulo.
+          "@ | Set-Content "$pkg/LEIA-ME-BUILD.txt" -Encoding UTF8
+
+          Compress-Archive -Path "$pkg/*" -DestinationPath 'dist/victory-rx580-noavx2.zip' -Force
+          Get-ChildItem dist
+
+      - name: Upload do artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: victory-rx580-noavx2-${{ github.sha }}
+          path: dist/victory-rx580-noavx2.zip
+          if-no-files-found: error
+          retention-days: 30

@@ -18,7 +18,20 @@ param(
     [switch]$NoMenu,         # do not start the mod menu (Numpad 0 shows and hides it)
     [double]$MaxGB = 27,     # the game is closed above this much private memory
     [double]$MinFreeGB = 1.5,
-    [switch]$DryRun
+    [switch]$DryRun,
+    # Ivy Bridge / no-AVX2 additions (victory-pascal-merge). SkipCpuCheck only
+    # makes sense together with a binary-translation layer (e.g.
+    # victory-rx580-noavx2 / unlarp-ivybridge) or CPU emulation: on its own the
+    # title will execute AVX2 instructions and crash. It is set AFTER the
+    # VICTORY_* cleanup below, which would otherwise wipe a value set by a
+    # wrapper script before calling this one.
+    [switch]$SkipCpuCheck,
+    # Let the runtime scale its worker pools from the logical CPU count
+    # (VICTORY_CPU_PROFILE=1) instead of the 6-core values below; meant for
+    # many-thread Xeons. Explicit VICTORY_*_THREADS still win per field.
+    [switch]$CpuProfile,
+    # Extra VICTORY_* settings (without the prefix), applied last.
+    [hashtable]$ExtraSettings = @{}
 )
 $game = Join-Path $GameDir 'game_scarlett_master.exe'
 if (-not (Test-Path $game)) { throw "no game_scarlett_master.exe in $GameDir" }
@@ -40,7 +53,15 @@ $settings = @{
     # 6 core CPU
     MAP_THREADS = '1'; TITLE_HIGHEST = '-1'; THIN = '1'; THIN_THREADS = '4'; LAND_THREADS = '2'; PIPELINE_BOOK = '1'
 }
+if ($CpuProfile) {
+    # Drop the fixed 6-core pool sizes so VICTORY_CPU_PROFILE can derive them
+    # from the logical CPU count (a 10C/20T Xeon gets larger pools).
+    $settings.Remove('MAP_THREADS'); $settings.Remove('THIN_THREADS'); $settings.Remove('LAND_THREADS')
+    $settings['CPU_PROFILE'] = '1'
+}
 foreach ($k in $settings.Keys) { Set-Item "Env:VICTORY_$k" $settings[$k] }
+foreach ($k in $ExtraSettings.Keys) { Set-Item "Env:VICTORY_$k" ([string]$ExtraSettings[$k]) }
+if ($SkipCpuCheck) { $env:VICTORY_SKIP_CPU_CHECK = '1' }
 if (-not $Sound) { $env:VICTORY_AUDIO = 'off' }
 if ($Fg -ge 2) { $env:VICTORY_IGPU_FG = "$Fg" }
 if ($FidelityFxDir) { $env:VICTORY_FIDELITYFX_DIR = $FidelityFxDir }
@@ -103,7 +124,9 @@ $env:VICTORY_PATCH = $patch -join ','
 $state = Join-Path $env:LOCALAPPDATA 'victory-rx580'
 New-Item -ItemType Directory -Force $state | Out-Null
 $skipFile = Join-Path $state 'skip.txt'
-if (-not (Test-Path (Join-Path $state 'modmenu.json'))) {
+# Seed only when neither the menu's saved state nor a hand/profile-written
+# skip.txt exists, so wrappers (rx580-ivybridge) can pre-seed their own set.
+if (-not (Test-Path (Join-Path $state 'modmenu.json')) -and -not (Test-Path $skipFile)) {
     $first = foreach ($k in 'bvhskin', 'sptrace', 'sprays', 'spfilter', 'spinject', 'killfx') { '%0'; Get-Content (Join-Path $PSScriptRoot "skip\skip_$k.txt") }
     Set-Content $skipFile $first
 }

@@ -1,2 +1,11 @@
 [alias]
 xtask = "run --quiet --package xtask --"
+
+# This fork targets Ivy Bridge CPUs without AVX2 (e.g. Xeon E5 v2).
+# Compile the Windows runtime for ivybridge so victory.exe itself never
+# emits AVX2/BMI2/FMA instructions. Scoped to the Windows target so host
+# build scripts and proc-macros on the build machine are unaffected.
+# NOTE: this only covers the runtime; the title's own AVX2 code still
+# needs the ivy_bridge translator at run time.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-cpu=ivybridge"]
