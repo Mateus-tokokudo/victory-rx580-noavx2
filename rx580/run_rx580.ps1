@@ -14,7 +14,7 @@ param(
     [switch]$Sound,          # audio decoding is off by default
     [switch]$SunShadow,      # sun shadows are off by default
     [switch]$KeepQuality,    # no LOD / shadow / effect cuts
-    [int]$Fg = 0,            # 2 or 3: frame generation on a second GPU (Intel iGPU); the menu's Frame generation item switches it while running
+    [int]$Fg = 0,            # 2 or 3: frame generation; runs on this same card (VICTORY_IGPU_FG_DEVICE=same) unless that env var already names a second GPU (Intel iGPU); the menu's Frame generation item switches it while running
     [switch]$NoMenu,         # do not start the mod menu (Numpad 0 shows and hides it)
     [double]$MaxGB = 27,     # the game is closed above this much private memory
     [double]$MinFreeGB = 1.5,
@@ -48,6 +48,8 @@ if (-not (Test-Path $game)) { throw "no game_scarlett_master.exe in $GameDir" }
 if (-not (Test-Path $Exe)) { throw "no $Exe, build it first: cargo build --release" }
 if (-not $DryRun -and (Get-Process victory -ErrorAction SilentlyContinue)) { throw 'already running' }
 
+# An explicit FG device (second GPU) set by the caller survives the cleanup.
+$fgDevice = $env:VICTORY_IGPU_FG_DEVICE
 Get-ChildItem Env:VICTORY_* | ForEach-Object { Remove-Item "Env:$($_.Name)" }
 $settings = @{
     OUTPUT = $Output; UPSCALER = '6'; PANEL = '1'; AMBIENT = '1'; AMBIENT_FLOOR = '0.15'; SKIP_CLEAR = '1'; SKIP_MOVIES = '1'; PROCESS_PRIORITY = 'normal'
@@ -70,10 +72,20 @@ if ($CpuProfile) {
     $settings['CPU_PROFILE'] = '1'
 }
 foreach ($k in $settings.Keys) { Set-Item "Env:VICTORY_$k" $settings[$k] }
-foreach ($k in $ExtraSettings.Keys) { Set-Item "Env:VICTORY_$k" ([string]$ExtraSettings[$k]) }
+foreach ($k in $ExtraSettings.Keys) {
+    # Accept keys with or without the VICTORY_ prefix (no VICTORY_VICTORY_*).
+    $name = $k -replace '^VICTORY_', ''
+    Set-Item "Env:VICTORY_$name" ([string]$ExtraSettings[$k])
+}
 if ($SkipCpuCheck) { $env:VICTORY_SKIP_CPU_CHECK = '1' }
 if (-not $Sound) { $env:VICTORY_AUDIO = 'off' }
-if ($Fg -ge 2) { $env:VICTORY_IGPU_FG = "$Fg" }
+if ($Fg -ge 2) {
+    $env:VICTORY_IGPU_FG = "$Fg"
+    # No second GPU indicated: generate frames on this same card. Without
+    # DEVICE=same the runtime looks for an Intel iGPU and FG never starts
+    # on a Xeon + RX 580 box.
+    $env:VICTORY_IGPU_FG_DEVICE = if ($fgDevice) { $fgDevice } elseif ($env:VICTORY_IGPU_FG_DEVICE) { $env:VICTORY_IGPU_FG_DEVICE } else { 'same' }
+}
 if ($FidelityFxDir) { $env:VICTORY_FIDELITYFX_DIR = $FidelityFxDir }
 
 # In-memory byte patches (address=new:expected); the file on disk is not touched, and a patch is
