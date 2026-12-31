@@ -86,6 +86,15 @@ class TestPreflightProfile(unittest.TestCase):
             self.assertTrue((ROOT.parent / "rx580" / "skip" / f"skip_{group}.txt").is_file(),
                             f"grupo de skip inexistente: {group}")
 
+    def test_perfis_acontese_sem_water_e_fg(self):
+        for nome, fg in [("rx580-2048sp-ivybridge.json", 2),
+                         ("rx580-2048sp-ivybridge-seco.json", 0)]:
+            profile = json.loads((ROOT / "profiles" / nome).read_text())
+            self.assertEqual(preflight.check_profile(profile), [], nome)
+            self.assertNotIn("water", profile["skip_groups"], nome)
+            self.assertEqual(profile["launcher"]["fg"], fg, nome)
+            self.assertEqual(profile["launcher"]["output"], "1280x720", nome)
+
     def test_perfil_convertido_valido(self):
         profile = json.loads((ROOT / "profiles" / "convertido-do-pascalvodka.json").read_text())
         self.assertEqual(preflight.check_profile(profile), [])

@@ -1,0 +1,66 @@
+{
+  "description": "Modo Seco estilo Acontese traduzido pro Victory: render scale 0.5 sobre 720p (640x360 interno), framegen desligado por padrao (criterio Acontese: FG so acima de ~25 fps de base), mesmos skips seguros sem water. Use pra medir fps nativo e como A/B do perfil principal.",
+  "launcher": {
+    "cpu_profile": true,
+    "output": "1280x720",
+    "fg": 0,
+    "skip_cpu_check": true,
+    "sound": false,
+    "sun_shadow": false
+  },
+  "live_lines": [
+    "@tables_fast=1",
+    "@frame_view_cache=1",
+    "@placed_buf_fast=1",
+    "@view_cache_fine=1",
+    "@ambient_fast=1",
+    "@clamp_fits=1",
+    "@lut_sampler_fix=1",
+    "@floor_gloss_fix=1",
+    "@ambient_safe=1",
+    "@ui_plane_fallback=1",
+    "@lod_scale=0.5",
+    "@small_cull=2.5",
+    "@veh_cut=1",
+    "@texmax=2048",
+    "@fg=0",
+    "@fg_min_fps=0"
+  ],
+  "name": "rx580-2048sp-ivybridge-seco",
+  "notes": [
+    "Acontese Seco=976x544 interno / Balanceado=1120x624 interno sobre saida 1080p; aqui saida 720p + RENDER_SCALE 0.67 ~= 853x480 interno, entre os dois, porque 960x540 NAO e modo valido do runtime (resolution.rs MODES) e seria ignorado.",
+    "MIP_BIAS=-0.5 aproxima o auto-soft do Acontese (log2(render/display)); ANISO=4. A/B: remova os dois e compare borrao/fps na mesma cena. Mudar mip bias pode recompilar shaders.",
+    "@lod_scale=0.5 traduz object_detail_distance=0.5 dos modos do Acontese; @small_cull=2.5 e @veh_cut=1 vem do run_no_avx2 testado. small_cull_threshold=1 do Acontese tem semantica propria, nao copiado direto.",
+    "Framegen 2x na propria placa (device=same). Acontese recomenda FG desligado abaixo de ~25 fps de base no Windows/driver AMD; se o nativo ficar abaixo disso e o FG pesar, rode com -Fg 0 e compare.",
+    "skip_groups sem water: cortar water fez a agua sumir e a missao falhar no teste de 30/12/2026. Nao reintroduzir.",
+    "Depois da primeira abertura o modmenu.json manda no skip.txt; apague-o ou use -ForceSeedSkip pra re-semear este perfil.",
+    "RAM 20 GB abaixo dos 32 GB praticos; pagefile grande no SSD mitiga. Confira com tools/preflight.py.",
+    "Credito: valores de perfil do Acontese AMD Legacy, Equipe Acontese (https://git.gtahub.st/baianoleek2/acontese-amd-legacy), GPL-3.0-or-later. Versao modificada, nao original."
+  ],
+  "skip_groups": [
+    "bvhskin",
+    "sptrace",
+    "sprays",
+    "spfilter",
+    "spinject",
+    "killfx",
+    "ao",
+    "fog",
+    "fogvol",
+    "cloudbake",
+    "farshadow",
+    "rt",
+    "cableshadow"
+  ],
+  "victory_env": {
+    "AMBIENT": "1",
+    "AMBIENT_FLOOR": "0.15",
+    "ANISO": "4",
+    "MIP_BIAS": "-1",
+    "OUTPUT": "1280x720",
+    "PANEL": "1",
+    "RENDER_SCALE": "0.5",
+    "SKIP_MOVIES": "1",
+    "UPSCALER": "6"
+  }
+}

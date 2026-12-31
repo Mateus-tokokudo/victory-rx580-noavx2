@@ -1,8 +1,9 @@
 {
-  "description": "RX 580 chinesa 2048SP 8 GB + Xeon Ivy Bridge v2 sem AVX2. Base: settings testados do rx580/run_rx580.ps1 (1080p, i5-9600K) rebaixados para 720p de saída, com os cortes agressivos do overlay PascalVODKA traduzidos onde há equivalente. Requer build com tradução AVX2->AVX1 (victory-rx580-noavx2); este perfil sozinho não faz o jogo abrir sem AVX2.",
+  "description": "RX 580 2048SP 8 GB + Xeon Ivy Bridge sem AVX2, reformulado com os aprimoramentos aplicaveis do Acontese AMD Legacy v1.20.0 (Equipe Acontese/baianoleek2, GPL-3.0-or-later) sobre o Victory/Old Wolf. Saida 1280x720 (modo valido do runtime), render scale 0.67, framegen 2x na propria RX 580, mip bias auto-soft equivalente, LOD/cull dos modos do Acontese traduzidos pras live lines do Victory. Sem skip water (quebra missao).",
   "launcher": {
     "cpu_profile": true,
     "output": "1280x720",
+    "fg": 2,
     "skip_cpu_check": true,
     "sound": false,
     "sun_shadow": false
@@ -17,18 +18,24 @@
     "@lut_sampler_fix=1",
     "@floor_gloss_fix=1",
     "@ambient_safe=1",
-    "@ui_plane_fallback=1"
+    "@ui_plane_fallback=1",
+    "@lod_scale=0.5",
+    "@small_cull=2.5",
+    "@veh_cut=1",
+    "@texmax=2048",
+    "@fg=2",
+    "@fg_min_fps=0"
   ],
   "name": "rx580-2048sp-ivybridge",
   "notes": [
-    "OUTPUT 1280x720 (não 1920x1080): a 2048SP é ~11% mais fraca que a RX 580 cheia testada e o Xeon traduzido é o gargalo; 720p de saída renderiza ~853x480 interno (escala 2/3 do upscaler do título).",
-    "Sem RENDER_SCALE: o mínimo do Victory é 0.5 e há relato de interiores escuros com RENDER_SCALE<1 (docs/IGPU.md). O FSR 0.33 do PascalVODKA (~640x352) não tem equivalente seguro aqui; se quiser experimentar, adicione RENDER_SCALE=0.5 e compare no mesmo ponto do mapa.",
-    "skip_groups = conjunto testado do run_rx580.ps1 + grupos caros em GPU fraca citados em docs/IGPU.md (ao, fog, fogvol, cloudbake, farshadow, rt, cableshadow). NÃO inclui 'shadow' (quartos pretos, sem ganho) nem 'water' (opcional: ~24 ms/frame numa Vega 6 segundo o doc, mas mexe no visual da água; adicione se precisar de fps).",
-    "live_lines = linhas BOOST que o launcher fechado liga e o script não (docs/IGPU.md). Atenção: o mod menu reescreve o skip.txt a partir do modmenu.json salvo; depois da primeira abertura, ajuste os grupos no menu (página PASSES) ou apague o modmenu.json para re-semear.",
-    "cpu_profile=true: VICTORY_CPU_PROFILE=1 escala os pools de threads pelo nº de threads lógicas (Xeon 10C/20T ganha pools maiores que os valores fixos de 6 núcleos do run_rx580.ps1).",
-    "skip_cpu_check=true SÓ vale junto do tradutor (victory-rx580-noavx2/unlarp-ivybridge). Sem tradutor, pular a checagem = crash por instrução AVX2 ilegal.",
-    "Frame generation: desligado no primeiro teste para medir fps nativo. Na base victory-rx580-noavx2 o FG roda na própria RX 580 (device=same) e o launcher dela liga 2x por padrão; o mvfg do PascalVODKA não foi transplantado. Ligue o FG só depois de medir o fps nativo.",
-    "RAM: 32 GB é requisito prático (jogo 20-23 GB, commit ~32 GB). Confira com tools/preflight.py."
+    "Acontese Seco=976x544 interno / Balanceado=1120x624 interno sobre saida 1080p; aqui saida 720p + RENDER_SCALE 0.67 ~= 853x480 interno, entre os dois, porque 960x540 NAO e modo valido do runtime (resolution.rs MODES) e seria ignorado.",
+    "MIP_BIAS=-0.5 aproxima o auto-soft do Acontese (log2(render/display)); ANISO=4. A/B: remova os dois e compare borrao/fps na mesma cena. Mudar mip bias pode recompilar shaders.",
+    "@lod_scale=0.5 traduz object_detail_distance=0.5 dos modos do Acontese; @small_cull=2.5 e @veh_cut=1 vem do run_no_avx2 testado. small_cull_threshold=1 do Acontese tem semantica propria, nao copiado direto.",
+    "Framegen 2x na propria placa (device=same). Acontese recomenda FG desligado abaixo de ~25 fps de base no Windows/driver AMD; se o nativo ficar abaixo disso e o FG pesar, rode com -Fg 0 e compare.",
+    "skip_groups sem water: cortar water fez a agua sumir e a missao falhar no teste de 30/12/2026. Nao reintroduzir.",
+    "Depois da primeira abertura o modmenu.json manda no skip.txt; apague-o ou use -ForceSeedSkip pra re-semear este perfil.",
+    "RAM 20 GB abaixo dos 32 GB praticos; pagefile grande no SSD mitiga. Confira com tools/preflight.py.",
+    "Credito: valores de perfil do Acontese AMD Legacy, Equipe Acontese (https://git.gtahub.st/baianoleek2/acontese-amd-legacy), GPL-3.0-or-later. Versao modificada, nao original."
   ],
   "skip_groups": [
     "bvhskin",
@@ -48,8 +55,11 @@
   "victory_env": {
     "AMBIENT": "1",
     "AMBIENT_FLOOR": "0.15",
+    "ANISO": "4",
+    "MIP_BIAS": "-0.5",
     "OUTPUT": "1280x720",
     "PANEL": "1",
+    "RENDER_SCALE": "0.67",
     "SKIP_MOVIES": "1",
     "UPSCALER": "6"
   }
