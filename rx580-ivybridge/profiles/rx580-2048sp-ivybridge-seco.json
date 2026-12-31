@@ -28,6 +28,7 @@
   ],
   "name": "rx580-2048sp-ivybridge-seco",
   "notes": [
+    "Codigo interno Acontese: GCN_FLOAT=15 (atalhos float GCN no tradutor, A/B 0), EMU_INDEXED=1 (mesh-as-VS/indexado estilo MESH_VS=2, A/B remover), MIP_BIAS=auto-soft (segue RENDER_SCALE), TEXBACK_RATE=2 (copyback da agua a cada 2 frames), PIPELINE_WORKERS=8 (teto AMD do Acontese). Um A/B por vez se algo estranhar.",
     "Acontese Seco=976x544 interno / Balanceado=1120x624 interno sobre saida 1080p; aqui saida 720p + RENDER_SCALE 0.67 ~= 853x480 interno, entre os dois, porque 960x540 NAO e modo valido do runtime (resolution.rs MODES) e seria ignorado.",
     "MIP_BIAS=-0.5 aproxima o auto-soft do Acontese (log2(render/display)); ANISO=4. A/B: remova os dois e compare borrao/fps na mesma cena. Mudar mip bias pode recompilar shaders.",
     "@lod_scale=0.5 traduz object_detail_distance=0.5 dos modos do Acontese; @small_cull=2.5 e @veh_cut=1 vem do run_no_avx2 testado. small_cull_threshold=1 do Acontese tem semantica propria, nao copiado direto.",
@@ -56,11 +57,15 @@
     "AMBIENT": "1",
     "AMBIENT_FLOOR": "0.15",
     "ANISO": "4",
-    "MIP_BIAS": "-1",
+    "EMU_INDEXED": "1",
+    "GCN_FLOAT": "15",
+    "MIP_BIAS": "auto-soft",
     "OUTPUT": "1280x720",
     "PANEL": "1",
+    "PIPELINE_WORKERS": "8",
     "RENDER_SCALE": "0.5",
     "SKIP_MOVIES": "1",
+    "TEXBACK_RATE": "2",
     "UPSCALER": "6"
   }
 }

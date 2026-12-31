@@ -254,8 +254,42 @@ pub(crate) mod cap {
         }
     }
 
+    /// Even pacing (`VICTORY_EVEN_PACING=1`, adapted from the Acontese AMD
+    /// Legacy engine's `LARP_EVEN_PACING`, Equipe Acontese/baianoleek2,
+    /// GPL-3.0-or-later; modified version): frames begin on a fixed time
+    /// grid instead of "interval since the last frame began", so a long
+    /// frame is not followed by a short catch-up frame (the 45 ms + 14 ms
+    /// pair a plain cap makes at 30 fps, which frame generation shows as
+    /// judder). A frame more than the tolerance late rebases the grid
+    /// instead of bursting to catch up. Default off; needs `@fpscap`.
+    fn even() -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ON.get_or_init(|| {
+            let on = std::env::var_os("VICTORY_EVEN_PACING").is_some_and(|v| v == "1");
+            if on {
+                tracing::info!("even frame pacing on the @fpscap grid (VICTORY_EVEN_PACING=1)");
+            }
+            on
+        })
+    }
+
+    /// The next grid point at or after `now`, given the previous frame
+    /// began at `last` on a grid of `interval`, with `tolerance` of slack:
+    /// pure, for testing. Returns how long to sleep.
+    fn grid_sleep(last: Instant, now: Instant, interval: Duration, tolerance: Duration) -> Duration {
+        let next = last + interval;
+        if now + tolerance >= next {
+            // On time or late: no sleep. (The caller rebases `last` to
+            // `now` when late past tolerance, keeping the grid honest.)
+            Duration::ZERO
+        } else {
+            next - now
+        }
+    }
+
     /// Called as a frame begins: sleeps what is left of the limit's interval
-    /// since the last frame began.
+    /// since the last frame began (or until the next grid point, with
+    /// [`even`] pacing).
     pub(super) fn hold() {
         let fps = FPS.load(Ordering::Relaxed);
         let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
@@ -263,9 +297,26 @@ pub(crate) mod cap {
             && let Some(at) = *last
         {
             let interval = Duration::from_secs_f64(1.0 / f64::from(fps));
-            let elapsed = at.elapsed();
-            if elapsed < interval {
-                std::thread::sleep(interval - elapsed);
+            if even() {
+                let tolerance = Duration::from_millis(2);
+                let now = Instant::now();
+                let sleep = grid_sleep(at, now, interval, tolerance);
+                if !sleep.is_zero() {
+                    std::thread::sleep(sleep);
+                    // Began on the grid point, not whenever the sleep woke:
+                    // keeping `at + interval` stops wake jitter drifting it.
+                    *last = Some(at + interval);
+                    return;
+                }
+                if now > at + interval + tolerance {
+                    *last = Some(now);
+                    return;
+                }
+            } else {
+                let elapsed = at.elapsed();
+                if elapsed < interval {
+                    std::thread::sleep(interval - elapsed);
+                }
             }
         }
         *last = Some(Instant::now());

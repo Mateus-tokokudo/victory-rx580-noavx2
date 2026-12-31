@@ -58,3 +58,74 @@ deste fork; nada aqui exige AVX2.
 4. Perfil Seco: fps nativo subiu? imagem aceitável?
 5. Sem `MIP_BIAS`/`ANISO`: borrão vs fps.
 6. ReBAR só se a BIOS tiver Above 4G + Resizable BAR.
+
+## Código interno (motor, não só perfil)
+
+Comparado o motor completo v1.20.0 com o Victory. Achado principal: o
+Victory já tinha quase todos os mecanismos, mas os atalhos float só
+ligavam em RDNA e o mesh-as-VS estava desligado no perfil. Entrou:
+
+- **`VICTORY_GCN_FLOAT=15`** (perfil): atalhos float do tradutor
+  (max/min sem ordenar -0/+0, legacy mul com um compare, med3 curto,
+  fract direto) liberados pra GCN/Polaris Wave64, adaptado do
+  `LARP_GCN_FLOAT`/`LARP_LEGACY_NATIVE` do Acontese. Bits: 1 max/min,
+  2 legacy, 4 med3, 8 fract; `0` desliga. Entra na chave do cache de
+  shaders. Risco: o driver Windows mapear FMax/FMin/Frc diferente da
+  ISA GCN; A/B visual + fps, um bit por vez se estranhar.
+- **`VICTORY_EMU_INDEXED=1`** (perfil): mesh-as-VS + pull indexado que
+  já existia no Victory (equivalente ao `MESH_VS=2`/`MESH_IB` do
+  Acontese, com compactação que eles não têm), agora ligado. Não
+  portamos os 4 bancos de IB/448 MiB deles; os 2 bancos de 128 MiB
+  daqui bastam. Risco: geometria sumindo = desligar e comparar.
+- **`VICTORY_MIP_BIAS=auto-soft`** (perfil): modo novo no sampler,
+  `log2(render/output)` seguindo `RENDER_SCALE`, igual ao Acontese;
+  `auto` é um mip mais nítido. Número continua aceito.
+- **`VICTORY_TEXBACK_RATE=2`** (perfil): copyback das texturas de água
+  a cada 2 frames após o frame 180 (`LARP_COPYBACK_RATE` deles); foto
+  do celular nunca é decimada. Barco/boia estranho = voltar pra 1.
+- **`VICTORY_PIPELINE_WORKERS=8`** (perfil): teto AMD do Acontese pros
+  workers de pipeline (compilador AMD + 20 GB), em vez dos ~10 do
+  default no Xeon de 16 threads.
+- **`VICTORY_INDIRECT_BUDGET_LOG2`/`_MOST_DRAW_LOG2`/`_DRAW_WORK_LOG2`**
+  (código, default 27/23/26 intacto): bounds do clamp indirect
+  configuráveis; o perfil RX 580 do Acontese usa 24/20/23. A/B manual,
+  pode cortar trabalho legítimo, por isso não entrou no perfil.
+- **`VICTORY_EVEN_PACING=1`** (código, default off): grade temporal no
+  `@fpscap`, sem frame curto de catch-up após frame longo
+  (`LARP_EVEN_PACING` deles). Só faz sentido com cap perto do fps real.
+
+### O que não coube no código interno e por quê
+
+- **`LEGACY_FORM=4`**: análise global de classes de float do tradutor
+  deles. O `GCN_FLOAT` bit 2 já captura a forma curta com prova local;
+  a análise global assume buffers finitos (água mantém guard completo
+  lá) e é o próximo passo só se o bit 2 medir ganho limpo. Forma 5
+  (conservadora) antes da 4.
+- **`F16_NATIVE`/`GCN_FLOAT` de 16 bits**: correção depende do
+  RADV/dxil-spirv; no D3D12 nativo o Victory já usa uma instrução
+  `legacyF32ToF16`, sem a emulação longa que eles substituem.
+- **`MESH_SOFT`**: enhanced barriers finas; Polaris no driver Windows
+  não expõe enhanced barriers utilizáveis de forma provada, e misturar
+  com estado legado rastreado é risco de device removed.
+- **Subrender workers/async/early**: tabela binária exata por build do
+  título + mover dados internos; projeto novo, não port. Thin +
+  cpu_profile já capturam parte no host.
+- **Async compute/pass/loose**: segunda fila host + barriers gráficas
+  em lista compute são inválidas no D3D12 nativo; no próprio Acontese
+  é opt-in fora do Windows.
+- **`COHERENT_VIEWS`**: o perfil RX 580 do Acontese desliga (água);
+  aqui ficou fora.
+- **Traffic/crowd density, phase rate, RT_EMPTY**: lacunas reais, mas
+  dependem de hooks por build/census; phase skip sem correção de
+  sombra e RT vazio são risco visual alto sem medição antes.
+- **RCAS HDR / alinhamento de render**: função de alinhamento é fácil,
+  integração é hook no título; RCAS é passe full-output novo. Só com
+  artefato medido do sharpen atual.
+
+### Checklist interno (uma variável por vez, mesma cena)
+
+1. Baseline perfil novo completo: fps, imagem, geometria, água/barco.
+2. `GCN_FLOAT=0`: fps caiu? imagem mudou? (recompila shaders)
+3. Sem `EMU_INDEXED`: geometria/fps comparados.
+4. `TEXBACK_RATE=1` perto de água com barco.
+5. Indirect 24/20/23 via `-ExtraSettings`: TDR some? geometria some?

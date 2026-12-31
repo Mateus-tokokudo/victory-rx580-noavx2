@@ -77,9 +77,9 @@ RWByteAddressBuffer dst_args : register(u0);
 // The list's work so far (vertex instances, threads): past the budget,
 // records run empty.
 RWByteAddressBuffer budget : register(u1);
-static const uint BUDGET = 1u << 27;
+static const uint BUDGET = 1u << BUDGET_LOG2;
 // The vertices or indices an instance from which a draw record runs empty.
-static const uint MOST_DRAW = 1u << 23;
+static const uint MOST_DRAW = 1u << MOST_DRAW_LOG2;
 // Groups of one dispatch; more run empty.
 static const uint GROUPS = 1u << 20;
 // Each group charges the budget once: the costs of its records go here,
@@ -129,7 +129,7 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
             want = uint2(0, 0);
         }
         uint count = want.x;
-        uint instances = min(want.y, (1u << 26) / max(count, 1u));
+        uint instances = min(want.y, (1u << DRAW_WORK_LOG2) / max(count, 1u));
         cost = count * instances;
         draw_counts = uint2(count, instances);
     } else if (active && kind == 2) {
@@ -457,6 +457,41 @@ pub(crate) fn nvidia(device: &ID3D12Device) -> bool {
 /// runs). A list whose budget one garbage record empties loses all its later
 /// draws, and which record that is may differ from frame to frame. The frame
 /// line says how many records a frame are refused.
+/// The indirect clamp bounds as log2 exponents: list budget, most
+/// vertices/indices an instance, and vertex-instance work a draw record may
+/// ask for. Defaults are this fork's historical 27/23/26; the Acontese AMD
+/// Legacy RX 580 profile (Equipe Acontese/baianoleek2, GPL-3.0-or-later;
+/// modified version) runs 24/20/23, eight times tighter, as TDR protection
+/// against garbage records. `VICTORY_INDIRECT_BUDGET_LOG2`,
+/// `VICTORY_INDIRECT_MOST_DRAW_LOG2` and `VICTORY_INDIRECT_DRAW_WORK_LOG2`
+/// (each clamped to 10..=30) make that an A/B instead of a rebuild; tighter
+/// bounds can cut legitimate work, so the defaults do not move.
+fn budget_log2() -> (u32, u32, u32) {
+    static SET: std::sync::OnceLock<(u32, u32, u32)> = std::sync::OnceLock::new();
+    *SET.get_or_init(|| {
+        let parse = |name: &str, default: u32| {
+            std::env::var(name)
+                .ok()
+                .and_then(|v| v.trim().parse::<u32>().ok())
+                .map_or(default, |v| v.clamp(10, 30))
+        };
+        let set = (
+            parse("VICTORY_INDIRECT_BUDGET_LOG2", 27),
+            parse("VICTORY_INDIRECT_MOST_DRAW_LOG2", 23),
+            parse("VICTORY_INDIRECT_DRAW_WORK_LOG2", 26),
+        );
+        if set != (27, 23, 26) {
+            tracing::info!(
+                budget_log2 = set.0,
+                most_draw_log2 = set.1,
+                draw_work_log2 = set.2,
+                "indirect clamp bounds overridden (VICTORY_INDIRECT_*_LOG2)"
+            );
+        }
+        set
+    })
+}
+
 fn rest() -> u32 {
     u32::from(std::env::var("VICTORY_INDIRECT_REST").map_or(true, |v| v != "0"))
 }
@@ -483,8 +518,9 @@ fn make_shader_for_fits(device: &ID3D12Device, source: &str, name: &str, fits: b
     } else {
         "#define EMU_DRAW(v, g) uint4((v), (g), 0u, 0u)"
     };
+    let (budget, most_draw, draw_work) = budget_log2();
     let source = &format!(
-        "#define WIDEST {}u\n#define REST {}\n#define FITS {}\n{emu_draw}\n{source}",
+        "#define WIDEST {}u\n#define REST {}\n#define FITS {}\n#define BUDGET_LOG2 {budget}\n#define MOST_DRAW_LOG2 {most_draw}\n#define DRAW_WORK_LOG2 {draw_work}\n{emu_draw}\n{source}",
         widest(amd(device)),
         rest(),
         u32::from(fits)
