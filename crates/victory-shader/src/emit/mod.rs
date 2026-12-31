@@ -124,7 +124,8 @@ pub use lower::{
     hdr_clamp, host_int64, host_min_wave, host_settings,
     mesh_emu_vs_for_ps, mesh_fast_on, mesh_full_on, mesh_oob_cull_on, nvidia_guard_all_direct,
     pascal_bary_on, set_barycentrics_supported, set_emulate_mesh, set_host_int64,
-    set_host_max_wave, set_host_min_wave, set_host_rdna, set_thread_max_wave, table_slot_words,
+    set_host_gcn, set_host_max_wave, set_host_min_wave, set_host_rdna, set_thread_max_wave,
+    table_slot_words,
 };
 pub use rect::rect_list_gs;
 
@@ -386,6 +387,28 @@ pub fn rdna_float() -> u32 {
     *BITS.get_or_init(|| {
         let value = std::env::var("VICTORY_RDNA_FLOAT").ok();
         parse_set(value.as_deref(), rdna::ALL, rdna::ALL)
+    })
+}
+
+/// The same float bits as [`rdna_float`], for AMD GCN/Polaris hosts
+/// (Wave64-only, e.g. RX 580): the console's own ISA is GCN, so
+/// `v_max_f32`/`v_min_f32` zero ordering, `v_fract_f32` below one and
+/// `v_mul_legacy_f32` have the same meaning there as on RDNA, and the
+/// spelled-out forms are pure overhead if the Windows driver maps
+/// FMax/FMin/Frc to those instructions. Adapted from the Acontese AMD
+/// Legacy engine's `LARP_GCN_FLOAT`/`LARP_LEGACY_NATIVE` (Equipe
+/// Acontese/baianoleek2, GPL-3.0-or-later; modified version, not the
+/// original), which gates the same shortcuts on GCN instead of RDNA.
+/// `VICTORY_GCN_FLOAT`: a set of [`rdna`]'s bits (decimal or `0x` hex);
+/// none when unset or `0`, so this is opt-in until measured on Polaris
+/// with the native Windows driver. Part of the translation: the shader
+/// cache keys on it ([`host_settings`], and the switch name itself is
+/// fingerprinted).
+pub fn gcn_float() -> u32 {
+    static BITS: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *BITS.get_or_init(|| {
+        let value = std::env::var("VICTORY_GCN_FLOAT").ok();
+        parse_set(value.as_deref(), 0, rdna::ALL)
     })
 }
 

@@ -79,7 +79,7 @@ ByteAddressBuffer src3 : register(t3);
 ByteAddressBuffer jobs : register(t4);
 RWByteAddressBuffer dst_args : register(u0);
 RWByteAddressBuffer budget : register(u1);
-static const uint BUDGET = 1u << 27;
+static const uint BUDGET = 1u << BUDGET_LOG2;
 static const uint GROUPS = 1u << 20;
 groupshared uint costs[64];
 groupshared uint fits[64];
@@ -116,11 +116,11 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
             record[w] = load(job.x & 3, job.y + w * 4);
         }
         if (kind <= 1) {
-            if (record[0] >= 1u << 23) {
+            if (record[0] >= (1u << MOST_DRAW_LOG2)) {
                 record[0] = 0;
                 record[1] = 0;
             }
-            record[1] = min(record[1], (1u << 26) / max(record[0], 1u));
+            record[1] = min(record[1], (1u << DRAW_WORK_LOG2) / max(record[0], 1u));
             cost = record[0] * record[1];
         } else if (kind == 2) {
             uint3 g = uint3(record[0], record[1], record[2]);
@@ -333,7 +333,7 @@ ByteAddressBuffer src7 : register(t7);
 ByteAddressBuffer jobs : register(t8);
 RWByteAddressBuffer dst_args : register(u0);
 RWByteAddressBuffer budget : register(u1);
-static const uint BUDGET = 1u << 27;
+static const uint BUDGET = 1u << BUDGET_LOG2;
 static const uint GROUPS = 1u << 20;
 groupshared uint costs[256];
 groupshared uint fits[256];
@@ -381,11 +381,11 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
             record[w] = load(job.x & 15, job.y + w * 4);
         }
         if (kind <= 1) {
-            if (record[0] >= 1u << 23) {
+            if (record[0] >= (1u << MOST_DRAW_LOG2)) {
                 record[0] = 0;
                 record[1] = 0;
             }
-            record[1] = min(record[1], (1u << 26) / max(record[0], 1u));
+            record[1] = min(record[1], (1u << DRAW_WORK_LOG2) / max(record[0], 1u));
             cost = record[0] * record[1];
         } else if (kind == 2) {
             uint3 g = uint3(record[0], record[1], record[2]);
@@ -565,8 +565,8 @@ ByteAddressBuffer src7 : register(t7);
 ByteAddressBuffer jobs : register(t8);
 RWByteAddressBuffer dst_args : register(u0);
 RWByteAddressBuffer budget : register(u1);
-static const uint BUDGET = 1u << 27;
-static const uint OVER_BUDGET = (1u << 27) + 1u;
+static const uint BUDGET = 1u << BUDGET_LOG2;
+static const uint OVER_BUDGET = (1u << BUDGET_LOG2) + 1u;
 static const uint GROUPS = 1u << 20;
 groupshared uint costs[256];
 groupshared uint fits[256];
@@ -619,11 +619,11 @@ void main(uint3 id : SV_DispatchThreadID, uint gi : SV_GroupIndex) {
             record[w] = load(job.x & 15, job.y + w * 4);
         }
         if (kind <= 1) {
-            if (record[0] >= 1u << 23) {
+            if (record[0] >= (1u << MOST_DRAW_LOG2)) {
                 record[0] = 0;
                 record[1] = 0;
             }
-            record[1] = min(record[1], (1u << 26) / max(record[0], 1u));
+            record[1] = min(record[1], (1u << DRAW_WORK_LOG2) / max(record[0], 1u));
             cost = record[0] * record[1];
         } else if (kind == 2) {
             uint3 g = uint3(record[0], record[1], record[2]);

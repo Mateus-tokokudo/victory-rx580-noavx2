@@ -1572,6 +1572,17 @@ fn create() -> windows::core::Result<Host> {
             // (RDNA has waves of 32 and 64, the vendor's older cards of 64 alone.)
             let amd = crate::indirect::amd(&device);
             victory_shader::emit::set_host_rdna(amd && o1.WaveLaneCountMin == 32 && o1.WaveLaneCountMax == 64);
+            // GCN/Polaris (RX 580): Wave64-only AMD. Enables only the opt-in
+            // VICTORY_GCN_FLOAT bits in the translator (Acontese AMD Legacy's
+            // LARP_GCN_FLOAT adapted; default off), nothing else RDNA.
+            let gcn = amd && o1.WaveLaneCountMin == 64 && o1.WaveLaneCountMax == 64;
+            victory_shader::emit::set_host_gcn(gcn);
+            if gcn {
+                tracing::info!(
+                    gcn_float = std::env::var("VICTORY_GCN_FLOAT").unwrap_or_default(),
+                    "AMD GCN/Polaris host (Wave64-only): VICTORY_GCN_FLOAT bits apply if set"
+                );
+            }
         }
         // Query hardware VRS tier for opt-in Tier-1 VRS (`@vrs_tier1` / `VICTORY_VRS`).
         let mut o6 = D3D12_FEATURE_DATA_D3D12_OPTIONS6::default();

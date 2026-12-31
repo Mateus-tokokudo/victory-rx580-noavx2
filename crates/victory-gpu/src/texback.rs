@@ -70,10 +70,41 @@ fn kinds() -> &'static [(u64, u32, u32)] {
     })
 }
 
+/// Copyback decimation for the water kinds (`VICTORY_TEXBACK_RATE=<n>`:
+/// copy back only every nth frame after frame 180; default 1, every frame).
+/// Adapted from the Acontese AMD Legacy engine's `LARP_COPYBACK_RATE`
+/// (Equipe Acontese/baianoleek2, GPL-3.0-or-later; modified version): the
+/// ocean height/displacement maps the CPU samples for buoyancy tolerate a
+/// frame or two of age, and each skipped copy is ~1 MB not crossing the bus
+/// plus the tiling it saves on a CPU-bound host. The phone photo target is
+/// never decimated (its JPEG is encoded from the copy).
+fn rate() -> u64 {
+    static RATE: OnceLock<u64> = OnceLock::new();
+    *RATE.get_or_init(|| {
+        let rate = std::env::var("VICTORY_TEXBACK_RATE")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map_or(1, |v| v.clamp(1, 8));
+        if rate > 1 {
+            tracing::info!(rate, "water texture copyback decimated (VICTORY_TEXBACK_RATE)");
+        }
+        rate
+    })
+}
+
+/// Whether this frame copies the water kinds back, under [`rate`].
+fn rate_allows(frame: u64, rate: u64) -> bool {
+    rate <= 1 || frame <= 180 || frame % rate == 0
+}
+
 /// Whether title texture `resource` is of a kind copied back.
 pub(crate) fn wanted(resource: This) -> bool {
     let kinds = kinds();
-    if kinds.is_empty() || !crate::resource::texture_kind(resource).is_some_and(|k| kinds.contains(&k)) {
+    let Some(kind) = crate::resource::texture_kind(resource).filter(|k| kinds.contains(k)) else {
+        return false;
+    };
+    // Decimation is for the water kinds only; the photo kind always copies.
+    if kind != (960, 536, 28) && !rate_allows(crate::frame::current(), rate()) {
         return false;
     }
     // Surgical recomp [mem]: skip readback when the title explicitly allocated
@@ -481,5 +512,13 @@ mod tests {
         assert!(ranges_disjoint(&[(0x1000, 0x2000), (0x2000, 0x3000), (0x5000, 0x6000)]));
         assert!(!ranges_disjoint(&[(0x1000, 0x2000), (0x1800, 0x2800)]));
         assert!(!ranges_disjoint(&[(0x1000, 0x3000), (0x1200, 0x1400)]));
+    }
+    #[test]
+    fn copyback_rate_decimates_only_after_the_opening_frames() {
+        assert!(rate_allows(10_000, 1));
+        assert!(rate_allows(180, 3));
+        assert!(rate_allows(183, 3));
+        assert!(!rate_allows(181, 3));
+        assert!(!rate_allows(182, 3));
     }
 }

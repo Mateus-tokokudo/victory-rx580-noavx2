@@ -2841,13 +2841,31 @@ thread_local! {
     pub(super) static TEST_RDNA: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
-/// The bits of [`super::rdna`] that count on this host.
+static HOST_GCN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the translator that the host's shaders run on AMD GCN/Polaris
+/// hardware (Wave64-only), where [`super::gcn_float`]'s opt-in bits apply.
+/// Kept separate from [`set_host_rdna`] so no other RDNA assumption can
+/// leak onto Polaris by accident.
+pub fn set_host_gcn(on: bool) {
+    HOST_GCN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The bits of [`super::rdna`] that count on this host: RDNA bits on RDNA,
+/// the opt-in GCN bits ([`super::gcn_float`], Acontese AMD Legacy's
+/// `LARP_GCN_FLOAT` adapted) on GCN/Polaris, none elsewhere.
 pub(super) fn host_rdna() -> u32 {
     #[cfg(test)]
     if let Some(bits) = TEST_RDNA.get() {
         return bits;
     }
-    if HOST_RDNA.load(std::sync::atomic::Ordering::Relaxed) { super::rdna_float() } else { 0 }
+    if HOST_RDNA.load(std::sync::atomic::Ordering::Relaxed) {
+        super::rdna_float()
+    } else if HOST_GCN.load(std::sync::atomic::Ordering::Relaxed) {
+        super::gcn_float()
+    } else {
+        0
+    }
 }
 
 /// The refusal of a first half of an interpolation whose result is read

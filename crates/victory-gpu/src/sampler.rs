@@ -139,16 +139,41 @@ fn forced_aniso() -> Option<u32> {
     })
 }
 
-/// Optional additive mip LOD bias (`VICTORY_MIP_BIAS`, e.g. `-0.45`, clamped to
-/// `-3.0..=3.0`) for plain multi-mip trilinear/anisotropic material samplers.
+/// The render/output ratio the mip bias modes below key on: the profile's
+/// `VICTORY_RENDER_SCALE` (the same scalar the loader patches into the
+/// title), 1 when unset or unreadable.
+fn render_ratio() -> f32 {
+    std::env::var("VICTORY_RENDER_SCALE")
+        .ok()
+        .and_then(|s| s.trim().parse::<f32>().ok())
+        .filter(|v| v.is_finite() && *v > 0.05 && *v <= 4.0)
+        .unwrap_or(1.0)
+}
+
+/// `VICTORY_MIP_BIAS`'s value: a number (e.g. `-0.45`), or the Acontese AMD
+/// Legacy modes (Equipe Acontese/baianoleek2, GPL-3.0-or-later; modified
+/// version) `auto-soft` = `log2(render/output)` and `auto` = that minus 1,
+/// so the bias follows the render scale instead of being hand-computed per
+/// profile. Pure, for testing.
+fn mip_bias_value(value: Option<&str>, ratio: f32) -> f32 {
+    let v = match value.map(str::trim) {
+        Some("auto-soft") => ratio.log2(),
+        Some("auto") => ratio.log2() - 1.0,
+        other => other
+            .and_then(|s| s.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0),
+    };
+    if v.abs() > 1e-4 { v.clamp(-3.0, 3.0) } else { 0.0 }
+}
+
+/// Optional additive mip LOD bias (`VICTORY_MIP_BIAS`: a number clamped to
+/// `-3.0..=3.0`, or `auto-soft`/`auto`, see [`mip_bias_value`]) for plain
+/// multi-mip trilinear/anisotropic material samplers.
 fn extra_mip_bias() -> f32 {
     static SET: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     *SET.get_or_init(|| {
-        let v = std::env::var("VICTORY_MIP_BIAS")
-            .ok()
-            .and_then(|s| s.trim().parse::<f32>().ok())
-            .filter(|v| v.is_finite() && v.abs() > 1e-4)
-            .map_or(0.0, |v| v.clamp(-3.0, 3.0));
+        let v = mip_bias_value(std::env::var("VICTORY_MIP_BIAS").ok().as_deref(), render_ratio());
         if v.abs() > 1e-4 {
             tracing::info!(bias = v, "material sampler mip LOD bias active (VICTORY_MIP_BIAS)");
         }
@@ -344,5 +369,17 @@ mod tests {
         let (mut f4, mut a4, mut b4) = (D3D12_FILTER(0x00), 1u32, 0.0f32);
         tune_fields(&mut f4, &mut a4, &mut b4, 0.0, 10.0, Some(16), -0.5);
         assert_eq!((f4.0, a4, b4), (0x00, 1, 0.0));
+    }
+    #[test]
+    fn mip_bias_auto_soft_follows_the_render_scale() {
+        // Acontese auto-soft: log2(render/output); auto: one mip sharper.
+        assert!((mip_bias_value(Some("auto-soft"), 0.5) + 1.0).abs() < 1e-6);
+        assert!((mip_bias_value(Some("auto-soft"), 0.67) + 0.578).abs() < 0.01);
+        assert!((mip_bias_value(Some("auto"), 0.5) + 2.0).abs() < 1e-6);
+        assert_eq!(mip_bias_value(Some("auto-soft"), 1.0), 0.0);
+        assert_eq!(mip_bias_value(Some("-0.45"), 0.5), -0.45);
+        assert_eq!(mip_bias_value(None, 0.5), 0.0);
+        assert_eq!(mip_bias_value(Some("junk"), 0.5), 0.0);
+        assert_eq!(mip_bias_value(Some("-9"), 0.5), -3.0);
     }
 }
